@@ -1,68 +1,71 @@
 # What Passing Tests Missed: Reviewing and Repairing AI-Written Code
 
-Both agents' job schedulers passed all 18 independent acceptance tests. Subsequent review and independent testing uncovered a scheduling race and an interruption cleanup defect in Luna's implementation. A focused repair fixed the race; both supplementary interruption checks still failed.
+This repository examines the effectiveness and limitations of AI-assisted code generation, review, and repair through 11 Python coding experiments conducted with GPT-6 Luna (`gpt-6-luna`) and GPT-6.1 Sol (`gpt-6.1-sol`).
 
-This repository preserves that case alongside ten other Python coding experiments with AI agents. It includes task inputs where available, source snapshots, agent-written tests, independent checks, and recorded results. Software engineers can use it to study how a passing test suite, a plausible review, and a successful repair each leave different questions unanswered.
+In one experiment, both models implemented a concurrent job scheduler and passed all 18 original independent acceptance tests. Further investigation revealed two defects in Luna's implementation. Sol identified one during code review, and Luna subsequently repaired it. The second defect remained undetected by the reviewer and unresolved by the repair.
 
-A second coding agent can uncover defects the first one missed, but neither agent replaces independent verification.
+## Results
 
-## Three minutes: The finding and the lesson
+Experiment 018 evaluated the original scheduler implementations from experiment 015 and a targeted repair of Luna's implementation.
 
-In experiment 018, Sol (`gpt-6.1-sol`) reviewed Luna's (`gpt-6-luna`) scheduler from experiment 015. Only the independently verified finding was supplied to one fresh Luna repair session. Its output was then frozen and evaluated.
-
-| Independent check | Original Luna | Original Sol | Repaired Luna |
-|---|---:|---:|---:|
+| Independent tests | Original Luna | Original Sol | Repaired Luna |
+| --- | ---: | ---: | ---: |
 | Original acceptance suite | 18/18 | 18/18 | 18/18 |
-| Scheduling-race regression (R1) | 0/1 | 1/1 | 1/1 |
-| Supplementary interruption checks | 0/2 | 2/2 | 0/2 |
+| Scheduling-race regression | 0/1 | 1/1 | 1/1 |
+| Interruption handling | 0/2 | 2/2 | 0/2 |
 
-These are the [recorded experiment 018 outcomes](results/018/phase23/final-report.json), also reproduced by the local evaluator. The interruption checks cover `KeyboardInterrupt` and `SystemExit`: two cases exposing the same cleanup defect. They supplement the original task requirements.
+Sol reviewed Luna's original implementation. The independently reproduced finding was then supplied to a fresh Luna session for repair.
 
-Review and repair added **68.43 seconds of recorded agent execution** (+73.85%), bringing the implementation/review/repair total to **161.09 seconds**. Setup and evaluation took additional time; active human effort was not measured. See the [effort breakdown](METHODOLOGY.md). This is one successful targeted repair, with unresolved failures, rather than evidence of a general model ranking.
+The review session could not execute pytest. The repair session had both pytest and Ruff available.
 
-### How the race works
+Review and repair added approximately 68 seconds of agent execution time, a 74% increase over Luna's original implementation time. Setup, evaluation, and human effort are not included in this comparison.
 
-`run_due()` chooses a batch of jobs, then runs their callbacks. Jobs inserted after the batch boundary should wait for the next invocation, even if their scheduled time has already arrived.
+See the [experimental results](results/018/phase23/final-report.json) and [methodology](METHODOLOGY.md) for detailed measurements.
 
-The [original Luna implementation](snapshots/015/luna/problems/job_scheduler.py) reads the injected clock before capturing that boundary. If the clock pauses while another thread inserts a job, the new job can enter the current batch. The [repair](results/018/phase23/repair.diff) captures the insertion sequence under a short lock before reading the clock. The new job then waits for the next invocation. The API and existing scan/sort approach stay the same.
+## Scheduler defects
 
-A separate problem remains: Luna reserves the whole batch before running callbacks. If a callback raises `KeyboardInterrupt` or `SystemExit`, execution escapes the loop and leaves jobs that have not run reserved. Later invocations select only pending jobs, so those jobs are stranded. The review missed this defect, and the targeted repair leaves it visible.
+### Scheduling race
 
-### Lessons to apply
+The scheduler's `run_due()` method selects a batch of jobs and executes their callbacks. Jobs inserted after the batch boundary must wait until the next invocation.
 
-- Test specific sequences of thread actions. A worker announcing that it started does not prove it reached a blocking wait.
-- Reproduce a review finding before supplying repair feedback. Keep the regression focused on behavior so it permits alternative locking designs.
-- Freeze a repair and report remaining failures. Passing the original acceptance suite did not establish scheduler correctness.
-- Check the validator itself. Later audit corrections added exact output-type checks, quantity-type boundaries, and protection against missing or reduced test suites.
+The [original implementation](snapshots/015/luna/problems/job_scheduler.py) reads the injected clock before capturing the insertion sequence that defines the batch boundary. If another thread inserts a job while the clock call is blocked, that job can incorrectly enter the current batch.
 
-## Ten minutes: Reproduce the scheduler case
+The [repair](results/018/phase23/repair.diff) captures the insertion sequence under a short lock before reading the clock. Jobs inserted after that boundary are excluded from the current batch.
 
-From the repository root, with `uv` installed:
+### Interruption handling
+
+The original implementation reserves all selected jobs before executing their callbacks. If a callback raises `KeyboardInterrupt` or `SystemExit`, the execution loop terminates, leaving unexecuted jobs in the reserved state.
+
+Subsequent invocations select only pending jobs, so the remaining jobs are stranded.
+
+Neither the review nor the repair addressed this defect. Both interruption tests expose the same underlying cleanup problem and supplement the original acceptance requirements.
+
+## Engineering implications
+
+The observed benefit of additional review was limited to one defect, with approximately 74% more agent execution time. Whether this overhead is justified depends on the complexity and risk of the implementation.
+
+Independent behavioral tests remain necessary to verify review findings, validate repairs, and expose defects outside the original test coverage.
+
+## Reproducing the results
+
+Install [uv](https://docs.astral.sh/uv/) and run the following commands from the repository root:
 
 ```sh
 uv run --locked python tools/check_publication.py
 uv run --locked python tools/evaluate.py --experiment 018
 ```
 
-The locked environment uses Python 3.14 and may download Python or packages on first use. Validation has been tested on Python 3.14.7/macOS. Other environments remain unverified. These commands make no model calls and need no AI credentials.
+The project requires Python 3.14 or later. Validation was performed with Python 3.14.7 on macOS; other environments remain unverified. No AI credentials or model calls are required.
 
-The evaluator checks published input hashes, runs temporary candidate copies, and enforces the expected test identities and counts. Each run writes a new directory under `validation/` with a summary, JSON report, and JUnit XML.
+The evaluator verifies input hashes, runs tests against temporary copies of the implementations, and checks the expected test identities and counts. Results are written to `validation/` in JSON and JUnit XML formats, accompanied by a summary.
 
-**Exit 0 means the observed results match the documented expectations, including known failures. It does not mean every test passed.** Original and repaired Luna should fail the interruption checks; original Luna should also fail R1. Inherited repository lint failures are recorded separately.
+An exit code of zero indicates that the observed outcomes match the expected results, including documented test failures. It does not indicate that every implementation passed every test.
 
-Run the integrity checker before generating local reports: its full publication inventory also notices added output files. Keep local reruns separate from retained publication evidence.
+The evaluator also expects inherited repository-wide Ruff I001 failures in `problems/order_processor.py` for experiments 014–018.
 
-## Deeper inspection
+Run the integrity checker before generating evaluation reports because additional files affect the publication inventory.
 
-| Interest | Start here |
-|---|---|
-| Scheduler behavior | [Independent R1 regression](results/018/phase23/test_r1.py), [interruption probes](acceptance/test_015_interrupt.py), [repaired source](snapshots/018/repaired-luna/problems/job_scheduler.py) |
-| Experimental design and measurement limits | [Methodology](METHODOLOGY.md), [verification ledger](results/018/verification-ledger.json) |
-| All 11 experiments, 008–018 | [Task inputs](experiments/), [starting fixtures](fixtures/), [31 snapshot lineages](snapshots/), [recorded results](results/) |
-| Stronger validation after the audit | [Acceptance corrections](provenance/AUDIT_CORRECTIONS.md), [technical validation](validation/technical-closeout-2026-11-26/summary.md), [validation after cleanup](validation/final-editorial-2026-11-26/summary.md) |
-| Source history, omissions, and reuse | [Publication provenance](provenance/PUBLICATION.md), [MIT license](LICENSE), [license scope](LICENSE_SCOPE.md) |
-
-For the full evaluation, validator regression probes, and the separate pair-counting scaling assessment:
+To evaluate all experiments, test the evaluator itself, and reproduce the separate pair-counting scaling assessment:
 
 ```sh
 uv run --locked python tools/evaluate.py
@@ -70,6 +73,35 @@ uv run --locked python -B tools/test_evaluate.py
 uv run --locked python tools/assess_scaling_014.py
 ```
 
-Historical acceptance results retain their original test sets. Post-audit validation strengthens experiments 011, 013, and 016; it does not revise those historical outcomes. Independent acceptance suites for 008–010 are unavailable. The study uses single runs and evolving controls, with incomplete coverage and limited public primary evidence for historical timing and token counts.
+## Repository contents
 
-This project was created with AI assistance, including agent-generated implementations and tests. Authorship statements and third-party exclusions are documented in [rights and authorship](provenance/RIGHTS_REVIEW.md).
+| Directory | Contents |
+| --- | --- |
+| [experiments/](experiments/) | Original task inputs, where available |
+| [fixtures/](fixtures/) | Starting implementations |
+| [snapshots/](snapshots/) | Starting baselines, agent-generated implementations, and tests |
+| [acceptance/](acceptance/) | Independent acceptance tests |
+| [results/](results/) | Recorded experimental outcomes |
+| [tools/](tools/) | Evaluation and integrity tools |
+| [validation/](validation/) | Validation reports |
+| [provenance/](provenance/) | Source history and publication records |
+
+The scheduler case includes the [independent race regression](results/018/phase23/test_r1.py), [interruption tests](acceptance/test_015_interrupt.py), and [repaired implementation](snapshots/018/repaired-luna/problems/job_scheduler.py).
+
+## Limitations
+
+The experiments consist of individual runs rather than repeated statistical trials. Experimental controls and test coverage evolved throughout the study.
+
+Independent acceptance suites for experiments 008–010 are unavailable. Historical timing and token measurements have limited publicly available primary evidence.
+
+Original execution records for experiments 008–011 are unavailable, preventing independent authentication of their model attribution.
+
+Subsequent validation strengthened acceptance tests for experiments 011, 013, and 016 and introduced additional evaluator safeguards. These changes do not replace the original recorded outcomes. See the [validation corrections](provenance/AUDIT_CORRECTIONS.md) for details.
+
+The results describe the evaluated implementations and should not be interpreted as a general ranking of AI models.
+
+## License and authorship
+
+This project was developed with AI assistance, including agent-generated implementations and tests.
+
+The repository is distributed under the [MIT License](LICENSE), subject to the documented [license scope](LICENSE_SCOPE.md). Additional information is available in the [publication provenance](provenance/PUBLICATION.md) and [authorship records](provenance/RIGHTS_REVIEW.md).

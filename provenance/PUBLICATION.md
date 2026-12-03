@@ -3,7 +3,7 @@
 The repository separates three kinds of evidence:
 
 | Evidence | What it establishes |
-|---|---|
+| --- | --- |
 | Recorded results in `results/` | What the original experiment records report, including failures and measured effort |
 | Source in `snapshots/` | Implementations and agent tests exported from commits or frozen outputs |
 | Dated runs in `validation/` | Fresh local checks of the retained code, not additional model experiments |
@@ -20,10 +20,10 @@ Final cleanup removes 31 empty snapshot READMEs and the 15-file duplicate repair
 
 The [transformation inventory](publication-transformations.json) records every removed previously published path, its digest, and any replacement. The manifest retains omitted empty-artifact origins and resolves duplicate artifacts to canonical bytes. The [166-file classification](technical-corrections-files.csv) distinguishes substantive changes from generated files in technical commit `7962df7b46711e54556ccd052192d1f6362d4a3a`.
 
-## Which validation to read
+## Validation records
 
 | Retained run | Purpose |
-|---|---|
+| --- | --- |
 | [Pre-exclusion](../validation/p1-2026-11-26/summary.md) | Preserves the larger repository test set before licensing exclusions |
 | [Original release reproduction](../validation/editorial-2026-11-26/summary.md) | Preserves the release test set before acceptance corrections |
 | [Baseline diagnostic](../validation/audit-baseline-check-2026-11-26/summary.md) | Retains the initial JUnit `classname` mismatch in compact report form |
@@ -34,7 +34,7 @@ The redundant release generation and superseded intermediate correction run are 
 
 The twelve diff captures under `results/012/`–`results/017/` omit a final newline. Their bytes are unchanged; they are not directly applicable with Git as stored.
 
-## Check the publication
+## Publication integrity checks
 
 Before generating new local validation output:
 

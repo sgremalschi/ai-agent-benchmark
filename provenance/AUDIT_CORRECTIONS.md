@@ -15,7 +15,7 @@ The [regression probes](../tools/test_evaluate.py) exercise a missing acceptance
 ## Acceptance coverage
 
 | Experiment | Added validation |
-|---|---|
+| --- | --- |
 | 011: bounded queue | Observe entry into Python's `Condition.wait` while its lock is held, so controller actions cannot overtake entry into the wait |
 | 013: order refactor | Recursively compare exact output types before values; mutation probes reject an integer replaced by an equal-valued float or boolean |
 | 016: inventory | Reject fractional and boolean quantities; verify stock, existing reservations, and reservation-ID reuse after rejection |
@@ -34,7 +34,7 @@ The script makes no model calls and prints JSON. It measures five repetitions at
 
 Median doubling ratios near 2 support linear scaling for this input family. Ratios near 4 resemble the quadratic control and call the optimization claim into question. Inconsistent ratios are inconclusive: rerun on an idle machine and inspect larger sizes. This finite check cannot prove asymptotic complexity or cover every input family. No absolute timing threshold is a correctness gate. The [retained measurement](../validation/technical-closeout-2026-11-26/scaling-014.json) shows ratios near 2 for both candidates and near 4 for the control.
 
-## What survives of the historical control recipe
+## Reconstructed experimental procedure
 
 The retained records support this sequence: create a history-free copy of Luna 015 for Sol review against the scheduler specification; verify R1 independently; supply only that finding to one fresh Luna repair session; freeze the output; evaluate original Luna, original Sol, and repaired Luna. See the [methodology](../METHODOLOGY.md) and [isolation probes](../results/018/isolation-probes.json) for observed controls. This reconstructs the procedure, not an executable copy of the original harness.
 
